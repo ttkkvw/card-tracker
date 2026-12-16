@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>カード利用管理</title><style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",sans-serif;color:#243044;background:#f5f7fa;font-size:15px}*{box-sizing:border-box}
+body{margin:0;padding:20px}main{max-width:900px;margin:auto;background:white;border:1px solid #dce1e8;border-radius:14px;padding:18px}
+header,.actions,.toolbar,.total,.footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h1{font-size:20px;margin:0}
+button,input,select{font:inherit}button{cursor:pointer;border:1px solid #cbd3df;border-radius:8px;background:white;padding:9px 12px;color:#243044}
+button.primary{background:#2259bb;color:white;border-color:#2259bb}button.danger{color:#b42318;border-color:#efc5c1}button:disabled{opacity:.45;cursor:default}
+section{margin-top:16px} .panel{background:#f2f5f9;padding:14px;border-radius:10px} .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:block;font-size:13px;margin-bottom:5px}input,select{width:100%;border:1px solid #cbd3df;border-radius:7px;padding:9px;background:white;min-width:0}
+.datefields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.actions{justify-content:flex-end;margin-top:12px}
+table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:15px}th,td{padding:10px 3px;border-bottom:1px solid #e8edf3;text-align:center;overflow-wrap:anywhere}
+th:first-child,td:first-child{text-align:left}.mark{border:0;background:none;padding:4px;font-size:23px;line-height:1}.mark.red{color:#d43a3a}.mark.blue{color:#2376d1}.mark.green{color:#21834b}.mark.empty{color:#a2aab5}
+.total{background:#f2f5f9;padding:14px;border-radius:10px;margin-top:16px}.total strong{font-size:23px}.footer{margin-top:14px}.legend{font-size:12px;color:#536175}
+.muted{font-size:12px;color:#637086;margin-top:12px}.hidden{display:none!important}
+input[type=checkbox]{width:19px;height:19px;accent-color:#2259bb;cursor:pointer}.toolbar{margin-top:14px}
+@media(max-width:600px){body{padding:6px}main{padding:10px}h1{font-size:18px}th,td{padding:8px 2px}button{padding:8px}.fields{grid-template-columns:1fr}}
+</style></head><body><main>
+<header><h1>カード利用管理</h1><div><button id="settingsBtn">表示設定</button> <button class="primary" id="addBtn">＋ 記録を追加</button></div></header>
+<section id="settings" class="panel hidden"><strong>表示設定</strong><div class="fields" style="margin-top:12px"><div><label>文字サイズ</label><select id="fontSize"><option value="13">小</option><option value="15">標準</option><option value="17">大</option></select></div><div><label>購入先の列幅：<span id="widthLabel"></span>%</label><input type="range" id="shopWidth" min="18" max="38"></div></div><div class="actions"><button id="resetSettings">標準に戻す</button><button id="closeSettings">閉じる</button></div></section>
+<section id="addPanel" class="panel hidden"><strong>新しい購入記録</strong><div class="fields" style="margin-top:12px"><div><label>購入日</label><div class="datefields"><select id="year"></select><select id="month"></select><select id="day"></select></div></div><div><label>購入先</label><input id="shop" placeholder="例：スーパー" maxlength="100"></div><div><label>購入金額（円）</label><input id="amount" type="number" min="1" step="1" placeholder="例：2000"></div></div><div class="actions"><button id="cancelAdd">キャンセル</button><button class="primary" id="saveRecord">登録する</button></div></section>
+<div class="toolbar hidden" id="deleteToolbar"><span id="selectionCount">0件を選択中</span><div><button id="selectAll">すべて選択</button> <button id="cancelDelete">キャンセル</button></div></div>
+<table><colgroup><col id="colSelect" class="hidden"><col id="colDate"><col id="colShop"><col id="colMark"><col id="colAmount"><col id="colVerified"></colgroup><thead><tr id="headRow"><th id="headSelect" class="hidden"></th><th>日付</th><th>購入先</th><th>入金</th><th>購入額</th><th>照合</th></tr></thead><tbody id="rows"></tbody></table>
+<div class="total"><span>合計金額</span><strong id="total">0円</strong></div>
+<div class="footer"><span class="legend">🔴 入金済　🔵 他人分　☑️ 照合済</span><button id="deleteBtn">削除</button><button id="confirmDelete" class="danger hidden">選択した0件を削除</button></div>
+<section class="panel" id="backup"><strong>データのバックアップ</strong><p class="muted">この端末のブラウザに自動保存します。ただしSafariのデータ消去などで失われる可能性があるため、定期的にバックアップを保存してください。</p><div class="actions" style="justify-content:flex-start"><button id="exportBtn">バックアップを書き出す</button><button id="importBtn">バックアップを読み込む</button><input id="importFile" class="hidden" type="file" accept=".json,application/json"></div></section>
+<p class="muted">初期状態は空です。保存はこのブラウザ内のみで、別端末には自動同期されません。</p>
+</main><script>
+(()=>{'use strict';
+const KEY='card_tracker_v1',SETTINGS='card_tracker_settings_v1', $=id=>document.getElementById(id);
+let records=[],deleting=false,selected=new Set(),prefs={fontSize:15,shopWidth:27};
+try{const data=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(data))records=data.filter(validRecord)}catch(e){alert('保存データを読み取れませんでした。バックアップがあれば読み込んでください。')}
+try{const p=JSON.parse(localStorage.getItem(SETTINGS)||'{}');if([13,15,17].includes(Number(p.fontSize)))prefs.fontSize=Number(p.fontSize);if(Number.isFinite(p.shopWidth)&&p.shopWidth>=18&&p.shopWidth<=38)prefs.shopWidth=p.shopWidth}catch(e){}
+function validRecord(r){return r&&typeof r.id==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&!Number.isNaN(Date.parse(r.date))&&typeof r.shop==='string'&&Number.isSafeInteger(r.amount)&&r.amount>0&&['none','red','blue'].includes(r.mark)&&typeof r.verified==='boolean'}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(records));return true}catch(e){alert('保存に失敗しました。容量やブラウザの設定を確認してください。');return false}}
+function commit(next){const before=records;records=next;if(!persist()){records=before;return false}render();return true}
+function savePrefs(){try{localStorage.setItem(SETTINGS,JSON.stringify(prefs))}catch(e){}}
+const now=new Date();for(let y=now.getFullYear()-5;y<=now.getFullYear()+5;y++)$('year').add(new Option(y+'年',y));for(let m=1;m<=12;m++)$('month').add(new Option(m+'月',m));
+function updateDays(){const old=Number($('day').value)||now.getDate(),n=new Date(Number($('year').value),Number($('month').value),0).getDate();$('day').replaceChildren();for(let d=1;d<=n;d++)$('day').add(new Option(d+'日',d));$('day').value=String(Math.min(old,n))}
+$('year').value=String(now.getFullYear());$('month').value=String(now.getMonth()+1);updateDays();$('day').value=String(now.getDate());$('year').onchange=updateDays;$('month').onchange=updateDays;
+function toggle(id){$(id).classList.toggle('hidden')}
+$('addBtn').onclick=()=>{$('addPanel').classList.toggle('hidden');$('settings').classList.add('hidden');if(deleting)endDelete()};
+$('cancelAdd').onclick=()=> $('addPanel').classList.add('hidden');
+$('settingsBtn').onclick=()=>{toggle('settings');$('addPanel').classList.add('hidden')};
+$('closeSettings').onclick=()=> $('settings').classList.add('hidden');
+$('fontSize').value=String(prefs.fontSize);$('shopWidth').value=prefs.shopWidth;
+function applyPrefs(){ $('fontSize').value=String(prefs.fontSize);$('shopWidth').value=prefs.shopWidth;$('widthLabel').textContent=prefs.shopWidth;$('rows').style.fontSize=prefs.fontSize+'px';$('headRow').style.fontSize=prefs.fontSize+'px';render()}
+$('fontSize').onchange=e=>{prefs.fontSize=Number(e.target.value);savePrefs();applyPrefs()};
+$('shopWidth').oninput=e=>{prefs.shopWidth=Number(e.target.value);savePrefs();applyPrefs()};
+$('resetSettings').onclick=()=>{prefs={fontSize:15,shopWidth:27};savePrefs();applyPrefs()};
+$('saveRecord').onclick=()=>{const date=$('year').value+'-'+$('month').value.padStart(2,'0')+'-'+$('day').value.padStart(2,'0'),shop=$('shop').value.trim(),amount=Number($('amount').value);if(!shop||!$('amount').value||!Number.isSafeInteger(amount)||amount<=0){alert('購入先と正しい購入金額を入力してください。');return}const item={id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random(),date,shop,amount,mark:'none',verified:false};if(commit([...records,item])){$('shop').value='';$('amount').value='';$('shop').focus()}};
+function endDelete(){deleting=false;selected.clear();render()}
+$('deleteBtn').onclick=()=>{deleting=true;selected.clear();$('addPanel').classList.add('hidden');$('settings').classList.add('hidden');render()};
+$('cancelDelete').onclick=endDelete;
+$('selectAll').onclick=()=>{selected=selected.size===records.length?new Set():new Set(records.map(x=>x.id));render()};
+$('confirmDelete').onclick=()=>{if(!selected.size)return;if(confirm('選択した'+selected.size+'件を削除しますか？ この操作は元に戻せません。')){if(commit(records.filter(x=>!selected.has(x.id))))endDelete()}};
+function make(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el}
+function render(){
+$('deleteToolbar').classList.toggle('hidden',!deleting);$('deleteBtn').classList.toggle('hidden',deleting);$('confirmDelete').classList.toggle('hidden',!deleting);
+$('headSelect').classList.toggle('hidden',!deleting);$('colSelect').classList.toggle('hidden',!deleting);
+$('colSelect').style.width=deleting?'9%':'0';$('colDate').style.width=deleting?'16%':'17%';$('colShop').style.width=(prefs.shopWidth-(deleting?3:0))+'%';$('colMark').style.width='14%';$('colAmount').style.width=(52-prefs.shopWidth-(deleting?5:0))+'%';$('colVerified').style.width='17%';
+$('selectionCount').textContent=selected.size+'件を選択中';$('selectAll').textContent=selected.size===records.length?'選択解除':'すべて選択';$('confirmDelete').textContent='選択した'+selected.size+'件を削除';$('confirmDelete').disabled=!selected.size;
+const body=$('rows');body.replaceChildren();
+for(const r of [...records].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))){
+const tr=make('tr');
+if(deleting){const td=make('td'),cb=make('input');cb.type='checkbox';cb.checked=selected.has(r.id);cb.setAttribute('aria-label',r.shop+'を削除対象に選択');cb.onchange=()=>{if(cb.checked)selected.add(r.id);else selected.delete(r.id);render()};td.append(cb);tr.append(td)}
+const date=make('td',Number(r.date.slice(5,7))+'月'+Number(r.date.slice(8))+'日');tr.append(date,make('td',r.shop));
+const mtd=make('td'),mb=make('button',r.mark==='none'?'○':'●');mb.className='mark '+(r.mark==='none'?'empty':r.mark);mb.title='入金状態を切り替え';mb.disabled=deleting;mb.onclick=()=>{const marks=['none','red','blue'];commit(records.map(x=>x.id===r.id?{...x,mark:marks[(marks.indexOf(x.mark)+1)%3]}:x))};mtd.append(mb);tr.append(mtd);
+tr.append(make('td',r.amount.toLocaleString('ja-JP')+'円'));
+const vtd=make('td'),vb=make('button',r.verified?'☑':'□');vb.className='mark '+(r.verified?'green':'empty');vb.title='照合状態を切り替え';vb.disabled=deleting;vb.onclick=()=>commit(records.map(x=>x.id===r.id?{...x,verified:!x.verified}:x));vtd.append(vb);tr.append(vtd);body.append(tr)}
+if(!records.length){const tr=make('tr'),td=make('td','記録はありません');td.colSpan=deleting?6:5;td.style.textAlign='center';tr.append(td);body.append(tr)}
+$('total').textContent=records.reduce((s,r)=>s+r.amount,0).toLocaleString('ja-JP')+'円';
+}
+$('exportBtn').onclick=()=>{const payload={app:'card-tracker',version:1,exportedAt:new Date().toISOString(),records};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=make('a');a.href=url;a.download='card-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const parsed=JSON.parse(await file.text());if(parsed.app!=='card-tracker'||parsed.version!==1||!Array.isArray(parsed.records)||!parsed.records.every(validRecord)||new Set(parsed.records.map(x=>x.id)).size!==parsed.records.length)throw Error('形式が正しくありません');if(!confirm('現在の'+records.length+'件をバックアップの'+parsed.records.length+'件で置き換えます。続けますか？'))return;if(commit(parsed.records)){endDelete();alert('バックアップを読み込みました')}}catch(err){alert('バックアップを読み込めませんでした。ファイルを確認してください。')}finally{e.target.value=''}};
+applyPrefs();
+})();
+</script></body></html>
