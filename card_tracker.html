@@ -69,7 +69,7 @@ const mtd=make('td'),mb=make('button',r.mark==='none'?'○':'●');mb.className=
 tr.append(make('td',r.amount.toLocaleString('ja-JP')+'円'));
 const vtd=make('td'),vb=make('button',r.verified?'☑':'□');vb.className='mark '+(r.verified?'green':'empty');vb.title='照合状態を切り替え';vb.disabled=deleting;vb.onclick=()=>commit(records.map(x=>x.id===r.id?{...x,verified:!x.verified}:x));vtd.append(vb);tr.append(vtd);body.append(tr)}
 if(!records.length){const tr=make('tr'),td=make('td','記録はありません');td.colSpan=deleting?6:5;td.style.textAlign='center';tr.append(td);body.append(tr)}
-$('total').textContent=records.reduce((s,r)=>s+r.amount,0).toLocaleString('ja-JP')+'円';
+$('total').textContent=records.reduce((s,r)=>s+(r.mark==='blue'?0:r.amount),0).toLocaleString('ja-JP')+'円';
 }
 $('exportBtn').onclick=()=>{const payload={app:'card-tracker',version:1,exportedAt:new Date().toISOString(),records};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=make('a');a.href=url;a.download='card-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)};
 $('importBtn').onclick=()=>$('importFile').click();
