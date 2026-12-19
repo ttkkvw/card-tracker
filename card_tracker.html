@@ -49,6 +49,7 @@ $('fontSize').onchange=e=>{prefs.fontSize=Number(e.target.value);savePrefs();app
 $('shopWidth').oninput=e=>{prefs.shopWidth=Number(e.target.value);savePrefs();applyPrefs()};
 $('resetSettings').onclick=()=>{prefs={fontSize:15,shopWidth:27};savePrefs();applyPrefs()};
 $('saveRecord').onclick=()=>{const date=$('year').value+'-'+$('month').value.padStart(2,'0')+'-'+$('day').value.padStart(2,'0'),shop=$('shop').value.trim(),amount=Number($('amount').value);if(!shop||!$('amount').value||!Number.isSafeInteger(amount)||amount<=0){alert('購入先と正しい購入金額を入力してください。');return}const item={id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random(),date,shop,amount,mark:'none',verified:false};if(commit([...records,item])){$('shop').value='';$('amount').value='';$('shop').focus()}};
+$('amount').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('saveRecord').click()}});
 function endDelete(){deleting=false;selected.clear();render()}
 $('deleteBtn').onclick=()=>{deleting=true;selected.clear();$('addPanel').classList.add('hidden');$('settings').classList.add('hidden');render()};
 $('cancelDelete').onclick=endDelete;
